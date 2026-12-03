@@ -28,6 +28,8 @@ public struct SessionMetadata: Codable, Sendable, Equatable, Identifiable {
     public var accelerometer: MotionStreamInfo?
     public var gyroscope: MotionStreamInfo?
     public var audio: AudioStreamInfo?
+    /// ECG chest strap recorded alongside the phone (absent in older sessions).
+    public var referenceStrap: ReferenceStrapInfo?
     public var device: DeviceInfo
     public var appVersion: String
     /// Human-readable warnings collected during recording (e.g. audio disabled).
@@ -41,7 +43,8 @@ public struct SessionMetadata: Codable, Sendable, Equatable, Identifiable {
                 label: String, requestedDurationS: Double, recordedDurationS: Double,
                 endReason: EndReason, referenceUptimeS: Double, requestedMotionRateHz: Double,
                 accelerometer: MotionStreamInfo?, gyroscope: MotionStreamInfo?,
-                audio: AudioStreamInfo?, device: DeviceInfo, appVersion: String, notes: [String]) {
+                audio: AudioStreamInfo?, referenceStrap: ReferenceStrapInfo? = nil, device: DeviceInfo,
+                appVersion: String, notes: [String]) {
         self.formatVersion = Self.currentFormatVersion
         self.id = id
         self.isSynthetic = isSynthetic
@@ -57,6 +60,7 @@ public struct SessionMetadata: Codable, Sendable, Equatable, Identifiable {
         self.accelerometer = accelerometer
         self.gyroscope = gyroscope
         self.audio = audio
+        self.referenceStrap = referenceStrap
         self.device = device
         self.appVersion = appVersion
         self.notes = notes
@@ -146,6 +150,72 @@ public struct AudioStreamInfo: Codable, Sendable, Equatable {
     }
 
     public var durationS: Double { sampleRateHz > 0 ? Double(frameCount) / sampleRateHz : 0 }
+}
+
+/// ECG chest strap (Polar H10) data saved with a session. Strap times are mapped onto the
+/// uptime clock by `StrapClockMapping`; the raw strap timestamps are kept in the CSV.
+public struct ReferenceStrapInfo: Codable, Sendable, Equatable {
+    public var deviceName: String
+    public var ecg: StrapECGStreamInfo?
+    public var rr: StrapRRStreamInfo?
+    public var notes: [String]
+
+    public init(deviceName: String, ecg: StrapECGStreamInfo?, rr: StrapRRStreamInfo?, notes: [String]) {
+        self.deviceName = deviceName
+        self.ecg = ecg
+        self.rr = rr
+        self.notes = notes
+    }
+}
+
+public struct StrapECGStreamInfo: Codable, Sendable, Equatable {
+    public var fileName: String
+    public var units: String
+    public var nominalSampleRateHz: Double
+    /// From the strap's own timestamps over the saved samples.
+    public var effectiveSampleRateHz: Double?
+    public var sampleCount: Int
+    /// Frames received around the recording window (all used for the clock mapping).
+    public var frameCount: Int
+    /// Places where frames were missing (dropout, reconnect); samples after one are placed at
+    /// the nominal rate behind their frame's timestamp.
+    public var frameGapCount: Int
+    public var clockMapping: StrapClockMapping?
+    public var sampleEncoding: String
+
+    public init(fileName: String, units: String, nominalSampleRateHz: Double, effectiveSampleRateHz: Double?,
+                sampleCount: Int, frameCount: Int, frameGapCount: Int, clockMapping: StrapClockMapping?,
+                sampleEncoding: String) {
+        self.fileName = fileName
+        self.units = units
+        self.nominalSampleRateHz = nominalSampleRateHz
+        self.effectiveSampleRateHz = effectiveSampleRateHz
+        self.sampleCount = sampleCount
+        self.frameCount = frameCount
+        self.frameGapCount = frameGapCount
+        self.clockMapping = clockMapping
+        self.sampleEncoding = sampleEncoding
+    }
+}
+
+public struct StrapRRStreamInfo: Codable, Sendable, Equatable {
+    public var fileName: String
+    public var intervalCount: Int
+    /// Heart Rate Measurement notifications received around the recording window.
+    public var packetCount: Int
+    public var packetsWithoutContact: Int
+    public var segmentCount: Int
+    public var beatTimeMethod: String
+
+    public init(fileName: String, intervalCount: Int, packetCount: Int, packetsWithoutContact: Int,
+                segmentCount: Int, beatTimeMethod: String) {
+        self.fileName = fileName
+        self.intervalCount = intervalCount
+        self.packetCount = packetCount
+        self.packetsWithoutContact = packetsWithoutContact
+        self.segmentCount = segmentCount
+        self.beatTimeMethod = beatTimeMethod
+    }
 }
 
 public struct DeviceInfo: Codable, Sendable, Equatable {

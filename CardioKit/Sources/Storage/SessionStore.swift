@@ -18,6 +18,10 @@ public struct RecordedSession: Sendable {
         if let a = metadata.accelerometer { names.append(a.fileName) }
         if let g = metadata.gyroscope { names.append(g.fileName) }
         if let au = metadata.audio { names.append(au.fileName) }
+        if let strap = metadata.referenceStrap {
+            if let e = strap.ecg { names.append(e.fileName) }
+            if let r = strap.rr { names.append(r.fileName) }
+        }
         names.append(BeatAnnotations.fileName)
         return names.map { directory.appendingPathComponent($0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -31,7 +35,8 @@ public struct SessionSummary: Sendable, Identifiable, Equatable {
 }
 
 /// Stores each session as a folder `<root>/<id>/` containing
-/// `metadata.json`, `accelerometer.csv`, `gyroscope.csv` and optionally `audio.wav`.
+/// `metadata.json`, `accelerometer.csv`, `gyroscope.csv` and optionally `audio.wav`,
+/// `polar_ecg.csv` and `polar_rr.csv`.
 ///
 /// `metadata.json` is written last, so a folder without it is an incomplete recording.
 public struct SessionStore: Sendable {
@@ -71,9 +76,9 @@ public struct SessionStore: Sendable {
         return dir
     }
 
-    /// Writes motion CSVs, then metadata (which marks the session complete).
+    /// Writes motion and strap CSVs, then metadata (which marks the session complete).
     public func finalize(metadata: SessionMetadata, accelerometer: MotionSeries?,
-                         gyroscope: MotionSeries?) throws {
+                         gyroscope: MotionSeries?, strap: StrapRecording? = nil) throws {
         let dir = try createSessionDirectory(id: metadata.id)
         if let accelerometer {
             try MotionCSV.write(accelerometer, referenceUptimeS: metadata.referenceUptimeS,
@@ -82,6 +87,16 @@ public struct SessionStore: Sendable {
         if let gyroscope {
             try MotionCSV.write(gyroscope, referenceUptimeS: metadata.referenceUptimeS,
                                 to: dir.appendingPathComponent(MotionSensorKind.gyroscope.fileName))
+        }
+        if let strap {
+            if let e = strap.info.ecg {
+                try Data(StrapCSV.encodeECG(strap.ecgRows, referenceUptimeS: metadata.referenceUptimeS).utf8)
+                    .write(to: dir.appendingPathComponent(e.fileName), options: .atomic)
+            }
+            if let r = strap.info.rr {
+                try Data(StrapCSV.encodeRR(strap.rrRows, referenceUptimeS: metadata.referenceUptimeS).utf8)
+                    .write(to: dir.appendingPathComponent(r.fileName), options: .atomic)
+            }
         }
         try Self.encoder.encode(metadata).write(
             to: dir.appendingPathComponent(Self.metadataFileName), options: .atomic)

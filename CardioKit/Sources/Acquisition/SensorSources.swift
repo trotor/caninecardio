@@ -45,3 +45,16 @@ public protocol AudioSource: AnyObject {
     /// Called on the main actor when the system interrupts audio (phone call, Siri, ...).
     var onInterruption: (@MainActor (String) -> Void)? { get set }
 }
+
+/// An ECG chest strap used as a reference (the Polar H10 over Bluetooth on device; fakes in tests).
+///
+/// The connection is independent of preview and recording: once connected, the strap streams
+/// into `capture` until `disconnect()`, and `MeasurementSession` keeps what falls in a recording.
+@MainActor
+public protocol ReferenceStrapSource: AnyObject {
+    func connect(capture: StrapCapture)
+    /// Stops the strap's ECG stream and drops the connection (otherwise the H10 keeps streaming
+    /// and draining its battery).
+    func disconnect()
+    var status: StrapStatus { get }
+}

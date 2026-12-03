@@ -18,6 +18,10 @@ struct CanineCardioApp: App {
                     // continue; end it and record why rather than silently losing data.
                     if phase == .background {
                         model.session.interrupt("Recording ended because the app moved to the background.")
+                        // Stop the strap's ECG stream rather than leave it streaming to a suspended app.
+                        model.session.suspendStrapForBackground()
+                    } else if phase == .active {
+                        model.session.resumeStrapAfterBackground()
                     }
                 }
                 .onChange(of: model.session.phase.sensorsActive) { _, active in
@@ -57,7 +61,8 @@ final class AppModel {
             store: store,
             deviceInfo: DeviceInfo.current(systemName: UIDevice.current.systemName,
                                            systemVersion: UIDevice.current.systemVersion),
-            appVersion: "\(version) (\(build))")
+            appVersion: "\(version) (\(build))",
+            strap: PolarH10Source())
     }
 }
 

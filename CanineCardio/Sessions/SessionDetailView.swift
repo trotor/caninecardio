@@ -69,6 +69,7 @@ struct SessionDetailView: View {
             if let a = m.accelerometer { MotionStreamSection(title: "Accelerometer", info: a, requested: m.requestedMotionRateHz) }
             if let g = m.gyroscope { MotionStreamSection(title: "Gyroscope", info: g, requested: m.requestedMotionRateHz) }
             if let au = m.audio { AudioSection(info: au, referenceUptime: m.referenceUptimeS) }
+            if let strap = m.referenceStrap { StrapSection(info: strap) }
 
             if let accel = s.accelerometer, accel.samples.count > 10 {
                 Section {
@@ -149,6 +150,33 @@ private struct AudioSection: View {
             ValueRow("Sample-clock drift", info.sampleClockDriftPPM.map { String(format: "%.1f ppm", $0) } ?? "–")
             ValueRow("Input", [info.inputPortName, info.inputDataSource].compactMap { $0 }.joined(separator: " · "))
             ValueRow("Session mode", info.sessionMode)
+        }
+    }
+}
+
+private struct StrapSection: View {
+    let info: ReferenceStrapInfo
+
+    var body: some View {
+        Section("Reference strap (\(info.deviceName))") {
+            if let e = info.ecg {
+                ValueRow("ECG samples", "\(e.sampleCount) in \(e.frameCount) frames")
+                ValueRow("ECG rate", "\(Fmt.hz(e.effectiveSampleRateHz)) (nominal \(Fmt.hz(e.nominalSampleRateHz)))")
+                if e.frameGapCount > 0 { ValueRow("Gaps in ECG stream", "\(e.frameGapCount)") }
+                if let c = e.clockMapping {
+                    ValueRow("Clock mapping", c.method == .linearLowerEnvelope
+                             ? String(format: "drift %.0f ppm over %.0f s", c.driftPPM, c.spanS)
+                             : "offset only")
+                    ValueRow("Median delivery latency", Fmt.ms(c.medianDeliveryLatencyS, digits: 1))
+                }
+            } else {
+                ValueRow("ECG", "none")
+            }
+            if let r = info.rr {
+                ValueRow("R-R intervals", "\(r.intervalCount) in \(r.segmentCount) segment(s)")
+                ValueRow("HR notifications", "\(r.packetCount) (\(r.packetsWithoutContact) without contact)")
+            }
+            ForEach(info.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 }

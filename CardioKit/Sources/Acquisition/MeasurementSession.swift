@@ -52,6 +52,11 @@ public final class MeasurementSession {
         public var audioFramesWritten: Int64 = 0
         public var motionLevel: MotionLevel = .unknown
         public var sensorError: String?
+        public var strapHeartRateBPM: Int?
+        public var strapContact: SensorContact?
+        public var strapECGRateHz: Double?
+        public var strapECGFramesReceived = 0
+        public var strapECGRangeMicroV: ClosedRange<Int32>?
     }
 
     public var configuration = Configuration()
@@ -59,14 +64,18 @@ public final class MeasurementSession {
     public private(set) var lastSaved: SessionMetadata?
     public private(set) var audioInput: AudioInputInfo?
     public private(set) var recordingWindow: ClosedRange<Double>?
+    /// The operator asked for the reference strap to be connected.
+    public private(set) var strapEnabled = false
 
     @ObservationIgnored public let gate = CaptureGate()
     @ObservationIgnored public let capture: MotionCapture
     /// Audio envelope at 100 Hz: channel 0 = RMS, channel 1 = peak (full scale = 1).
     @ObservationIgnored public let audioLive = LiveRingBuffer(capacity: 1500, channelCount: 2)
+    @ObservationIgnored public let strapCapture: StrapCapture
 
     @ObservationIgnored private let motion: MotionSource
     @ObservationIgnored private let audio: AudioSource?
+    @ObservationIgnored private let strap: ReferenceStrapSource?
     @ObservationIgnored private let store: SessionStore
     @ObservationIgnored private let deviceInfo: DeviceInfo
     @ObservationIgnored private let appVersion: String
@@ -76,23 +85,64 @@ public final class MeasurementSession {
     @ObservationIgnored private var createdAt: Date?
     @ObservationIgnored private var notes: [String] = []
     @ObservationIgnored private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private var strapSuspended = false
 
     /// Time allowed after the window closes for late-delivered samples to arrive.
     public static let lateDeliveryMarginS = 0.3
+    /// Longer wait when the strap is in use: an ECG frame covers ~0.5 s and is sent after its
+    /// last sample, and heart-rate notifications come once a second.
+    public static let strapLateDeliveryMarginS = 1.5
 
     public init(motion: MotionSource, audio: AudioSource?, store: SessionStore, deviceInfo: DeviceInfo,
-                appVersion: String, now: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+                appVersion: String, strap: ReferenceStrapSource? = nil,
+                now: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.motion = motion
         self.audio = audio
+        self.strap = strap
         self.store = store
         self.deviceInfo = deviceInfo
         self.appVersion = appVersion
         self.now = now
         capture = MotionCapture(gate: gate, expectedSamplesPerSensor: 26_000)
+        strapCapture = StrapCapture(gate: gate)
         self.audio?.onInterruption = { [weak self] message in self?.interrupt(message) }
     }
 
     public var isMotionAvailable: Bool { motion.isAccelerometerAvailable }
+
+    // MARK: - Reference strap
+
+    public var hasStrapSupport: Bool { strap != nil }
+    public var strapStatus: StrapStatus? { strap?.status }
+
+    public func connectStrap() {
+        guard let strap, !strapEnabled else { return }
+        strapEnabled = true
+        strapCapture.resetLive()
+        strap.connect(capture: strapCapture)
+    }
+
+    public func disconnectStrap() {
+        guard strapEnabled else { return }
+        strapEnabled = false
+        strapSuspended = false
+        strap?.disconnect()
+    }
+
+    /// The app is going to the background: stop the strap's stream (it would otherwise keep
+    /// streaming to a suspended app) but remember to reconnect.
+    public func suspendStrapForBackground() {
+        guard strapEnabled, !strapSuspended else { return }
+        strapSuspended = true
+        strap?.disconnect()
+    }
+
+    /// Reconnects only if `suspendStrapForBackground` disconnected the strap.
+    public func resumeStrapAfterBackground() {
+        guard strapEnabled, strapSuspended, let strap else { return }
+        strapSuspended = false
+        strap.connect(capture: strapCapture)
+    }
 
     // MARK: - Commands
 
@@ -117,6 +167,7 @@ public final class MeasurementSession {
         do {
             if !phase.sensorsActive { try startSensors() }
             notes = []
+            strapCapture.clearRecorded()
             if !motion.isGyroscopeAvailable { notes.append("Gyroscope not available on this device.") }
             if !configuration.recordAudio { notes.append("Audio recording was turned off by the operator.") }
             let id = SessionStore.makeSessionID()
@@ -209,6 +260,26 @@ public final class MeasurementSession {
             s.sensorError = Self.clockMismatchMessage(offset)
         }
         s.audioFramesWritten = audio?.framesWritten ?? 0
+        if strapEnabled {
+            let hr = strapCapture.heartRateLive.snapshot(since: t - 3)
+            if let last = hr.times.indices.last {
+                s.strapHeartRateBPM = Int(hr.channels[0][last])
+                s.strapContact = switch hr.channels[1][last] {
+                case 1: .detected
+                case 0: .notDetected
+                default: .notSupported
+                }
+            }
+            let ecg = strapCapture.ecgLive.snapshot(since: t - 3)
+            if ecg.times.count > 1, let first = ecg.times.first {
+                // Samples are placed at the nominal rate behind each frame's receive time, so
+                // count them over the time span they cover.
+                s.strapECGRateHz = Double(ecg.times.count) / max(t - first, 1e-3)
+            }
+            let counts = strapCapture.counts
+            s.strapECGFramesReceived = counts.ecgFramesReceived
+            s.strapECGRangeMicroV = counts.lastECGRangeMicroV
+        }
         let lastSecond = accel.times.lastIndex { $0 < t - 1 }.map { $0 + 1 } ?? 0
         if accel.times.count - lastSecond >= 20 {
             let (ax, ay, az) = (accel.channels[0], accel.channels[1], accel.channels[2])
@@ -296,8 +367,9 @@ public final class MeasurementSession {
     private func finish(_ reason: SessionMetadata.EndReason) async {
         guard phase == .recording, let id = sessionID else { return }
         phase = .saving
-        // Core Motion and the audio tap deliver with some latency: wait for in-window samples.
-        try? await Task.sleep(for: .seconds(Self.lateDeliveryMarginS))
+        // Core Motion, the audio tap and the strap deliver with some latency: wait for in-window samples.
+        let strapInUse = strapEnabled
+        try? await Task.sleep(for: .seconds(strapInUse ? Self.strapLateDeliveryMarginS : Self.lateDeliveryMarginS))
         let window = gate.current
         let clockOffset = clockOffset(at: now())
         gate.clear()
@@ -305,6 +377,8 @@ public final class MeasurementSession {
         let input = audioInput
         stopSensors()
         let (accel, gyro) = capture.takeRecorded()
+        let strapData = strapCapture.takeRecorded(window: window)
+        let strapStatus = strap?.status
         sessionID = nil
 
         var notes = self.notes
@@ -346,11 +420,25 @@ public final class MeasurementSession {
 
         let store = self.store
         let gyroToSave = metadata.gyroscope == nil ? nil : gyroSeries
+        let strapWindow = strapInUse ? window : nil
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try store.finalize(metadata: metadata, accelerometer: accelSeries, gyroscope: gyroToSave)
+            let saved = try await Task.detached(priority: .userInitiated) {
+                var metadata = metadata
+                var strapRecording: StrapRecording?
+                if let strapWindow {
+                    // The strap never fails a recording: whatever it delivered is saved, with notes.
+                    let notes = [strapStatus?.controlPointMessage].compactMap { $0 } + strapData.events
+                    let rec = StrapRecording.build(deviceName: strapStatus?.deviceName ?? "Polar H10",
+                                                   ecgFrames: strapData.ecg, heartRatePackets: strapData.heartRate,
+                                                   window: strapWindow, notes: notes)
+                    metadata.referenceStrap = rec.info
+                    strapRecording = rec
+                }
+                try store.finalize(metadata: metadata, accelerometer: accelSeries, gyroscope: gyroToSave,
+                                   strap: strapRecording)
+                return metadata
             }.value
-            lastSaved = metadata
+            lastSaved = saved
             recordingWindow = nil
             phase = failure.map { .failed($0) } ?? .idle
         } catch {

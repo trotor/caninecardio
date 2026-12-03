@@ -35,13 +35,14 @@ struct RecordView: View {
                 .pickerStyle(.segmented)
 
                 settings(session)
+                if session.hasStrapSupport { strapControls }
                 controls
                 if let saved = session.lastSaved, session.phase == .idle {
                     Text("Saved \(saved.id) · \(Fmt.duration(saved.recordedDurationS)) · \(saved.endReason.label)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("Heart rate is not estimated in this version. This build records and exports raw signals so that their usefulness can be assessed first.")
+                Text("The app does not estimate heart rate from the phone's sensors in this version. It records and exports raw signals so that their usefulness can be assessed first. A connected Polar H10 adds its own ECG and heart rate as a reference.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -84,6 +85,31 @@ struct RecordView: View {
                 .autocorrectionDisabled()
         }
         .font(.callout)
+        .disabled(locked)
+    }
+
+    // MARK: - Reference strap
+
+    private var strapControls: some View {
+        let locked = session.phase == .countdown || session.phase == .recording || session.phase == .saving
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Polar H10 reference").font(.callout)
+                Text(session.strapEnabled
+                     ? "Recorded with every session while connected."
+                     : "Wear the strap with moistened electrodes, then connect. No pairing in Settings is needed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if session.strapEnabled {
+                Button("Disconnect") { session.disconnectStrap() }
+                    .buttonStyle(.bordered)
+            } else {
+                Button("Connect") { session.connectStrap() }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
         .disabled(locked)
     }
 
@@ -262,6 +288,14 @@ private struct LivePanel: View {
                          series: audio.channels.isEmpty ? [] : [.init(values: audio.channels[0], color: .orange)],
                          windowEnd: now, windowS: Self.windowS, minHalfRange: 0.0005, unit: "FS", labelScale: 1, symmetric: false)
                 .frame(height: 70)
+            if session.strapEnabled {
+                let ecg = session.strapCapture.ecgLive.snapshot(since: now - Self.windowS).decimated(buckets: 300).meanRemoved()
+                Text("ECG, Polar H10 (mean removed)").font(.caption).foregroundStyle(.secondary)
+                WaveformView(times: ecg.times,
+                             series: ecg.channels.isEmpty ? [] : [.init(values: ecg.channels[0], color: .pink)],
+                             windowEnd: now, windowS: Self.windowS, minHalfRange: 200, unit: "mV", labelScale: 0.001, symmetric: true)
+                    .frame(height: 90)
+            }
             statusGrid(status)
         }
     }
@@ -300,11 +334,57 @@ private struct LivePanel: View {
                 Text(Fmt.hz(s.audioSampleRateHz)).monospacedDigit()
                 Text("\(s.audioFramesWritten) rec").monospacedDigit().foregroundStyle(.secondary)
             }
+            if session.strapEnabled, let strap = session.strapStatus {
+                GridRow {
+                    Text("Polar H10").foregroundStyle(.secondary)
+                    Text(Fmt.hz(s.strapECGRateHz)).monospacedDigit()
+                    Text(strapSummary(s)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                GridRow {
+                    Text(strapStateText(strap)).foregroundStyle(strapStateColor(strap.state)).gridCellColumns(3)
+                }
+                if let cp = strap.controlPointMessage {
+                    GridRow { Text("ECG: \(cp)").foregroundStyle(.secondary).gridCellColumns(3) }
+                }
+            }
             if let err = s.sensorError {
                 GridRow { Text("Sensor error: \(err)").foregroundStyle(.red).gridCellColumns(3) }
             }
         }
         .font(.caption)
+    }
+
+    private func strapSummary(_ s: MeasurementSession.LiveStatus) -> String {
+        var parts = [String]()
+        if let bpm = s.strapHeartRateBPM { parts.append("\(bpm)/min") }
+        switch s.strapContact {
+        case .detected?: parts.append("contact")
+        case .notDetected?: parts.append("NO contact")
+        default: break
+        }
+        parts.append("\(s.strapECGFramesReceived) fr")
+        if let r = s.strapECGRangeMicroV { parts.append("\(r.lowerBound)…\(r.upperBound) µV") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func strapStateText(_ status: StrapStatus) -> String {
+        let name = status.deviceName ?? "strap"
+        return switch status.state {
+        case .disconnected: "Strap disconnected"
+        case .unavailable(let why): why
+        case .searching: "Searching for a Polar H10… (wear it so that it wakes up)"
+        case .connecting(let step): "\(name): \(step)"
+        case .connected: "\(name): connected, waiting for ECG"
+        case .streaming: "\(name): streaming ECG and heart rate"
+        }
+    }
+
+    private func strapStateColor(_ state: StrapStatus.State) -> Color {
+        switch state {
+        case .streaming: .green
+        case .unavailable: .red
+        default: .orange
+        }
     }
 
     private func timerText(_ s: MeasurementSession.LiveStatus) -> String {

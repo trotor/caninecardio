@@ -24,6 +24,8 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>CanineCardio connects to a Polar H10 chest strap to record its ECG and heart rate as a reference alongside the phone's sensors. Data is stored only on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CanineCardio records raw microphone audio during a measurement so that heart sounds can be analysed alongside chest motion. Audio is stored only on this device.</string>
 	<key>UIFileSharingEnabled</key>
