@@ -41,6 +41,16 @@ final class StrapTimingTests: XCTestCase {
         XCTAssertEqual(ECGTiming.gapCount(frames: frames, nominalRateHz: 100), 0)
     }
 
+    /// Timestamps come from a Bluetooth device: extreme values must not trap (crash on save).
+    func testExtremeTimestampsDoNotOverflow() {
+        let frames = [ecgFrame(0x8000_0000_0000_0000, n: 3),   // Int64.min as a bit pattern
+                      ecgFrame(0x7FFF_FFFF_FFFF_FFFF, n: 3),   // Int64.max
+                      ecgFrame(0, n: 2)]
+        XCTAssertEqual(ECGTiming.sampleSensorTimesNs(frames: frames, nominalRateHz: 130).count, 8)
+        XCTAssertEqual(ECGTiming.gapCount(frames: frames, nominalRateHz: 130), 1)
+        XCTAssertNotNil(StrapClockMapping.fit(sensorNs: frames.map(\.sensorTimeNs), receivedAt: [1, 2, 3]))
+    }
+
     // MARK: - Strap clock → uptime mapping
 
     /// Frames every 0.5 s for 60 s; the strap clock runs 100 ppm slow relative to uptime;

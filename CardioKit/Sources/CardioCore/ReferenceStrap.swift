@@ -63,10 +63,10 @@ public enum ECGTiming {
             guard n > 0 else { continue }
             let ts = Int64(bitPattern: f.sensorTimeNs)
             if let p = previous, let delta = plausibleSpacingNs(from: p, to: ts, samples: n, nominalRateHz: nominalRateHz) {
-                for i in 1...n { out.append(i == n ? ts : p + Int64((delta * Double(i)).rounded())) }
+                for i in 1...n { out.append(i == n ? ts : p &+ Int64((delta * Double(i)).rounded())) }
             } else {
                 let delta = 1e9 / nominalRateHz
-                for i in 0..<n { out.append(ts - Int64((delta * Double(n - 1 - i)).rounded())) }
+                for i in 0..<n { out.append(ts &- Int64((delta * Double(n - 1 - i)).rounded())) }
             }
             previous = ts
         }
@@ -80,7 +80,7 @@ public enum ECGTiming {
         for f in frames where !f.samplesMicroV.isEmpty {
             let ts = Int64(bitPattern: f.sensorTimeNs)
             if let p = previous, ts > p,
-               Double(ts - p) / Double(f.samplesMicroV.count) > (1e9 / nominalRateHz) * (1 + spacingTolerance) {
+               distanceNs(from: p, to: ts) / Double(f.samplesMicroV.count) > (1e9 / nominalRateHz) * (1 + spacingTolerance) {
                 count += 1
             }
             previous = ts
@@ -88,9 +88,15 @@ public enum ECGTiming {
         return count
     }
 
+    /// `ts − p` for `ts > p` without overflow: timestamps come from a Bluetooth device and may
+    /// be arbitrary, and a trap here would crash the app while saving a recording.
+    private static func distanceNs(from p: Int64, to ts: Int64) -> Double {
+        Double(UInt64(bitPattern: ts &- p))
+    }
+
     private static func plausibleSpacingNs(from p: Int64, to ts: Int64, samples n: Int, nominalRateHz: Double) -> Double? {
         guard ts > p else { return nil }
-        let delta = Double(ts - p) / Double(n)
+        let delta = distanceNs(from: p, to: ts) / Double(n)
         let ratio = delta / (1e9 / nominalRateHz)
         return abs(ratio - 1) <= spacingTolerance ? delta : nil
     }

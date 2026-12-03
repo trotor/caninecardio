@@ -57,7 +57,7 @@ public struct StrapRecording: Sendable {
             }
             var rate: Double?
             if ecgRows.count >= 2, let a = ecgRows.first?.sensorTimeNs, let b = ecgRows.last?.sensorTimeNs, b > a {
-                rate = Double(ecgRows.count - 1) / (Double(b - a) / 1e9)
+                rate = Double(ecgRows.count - 1) / (Double(UInt64(bitPattern: b &- a)) / 1e9)   // no trap on odd timestamps
             }
             let gaps = ECGTiming.gapCount(frames: ecgFrames, nominalRateHz: nominalECGRateHz)
             if gaps > 0 {
