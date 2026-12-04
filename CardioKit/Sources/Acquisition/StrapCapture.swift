@@ -34,7 +34,7 @@ public struct StrapStatus: Sendable, Equatable {
 /// seconds after it closes is kept; it is mapped onto the uptime clock and trimmed when saved.
 public final class StrapCapture: Sendable {
     public let gate: CaptureGate
-    /// Live ECG (µV), placed on the receive time at the nominal rate; display only.
+    /// Live ECG (µV) for display, on the strap's own clock mapped onto uptime (`LiveECGClock`).
     public let ecgLive = LiveRingBuffer(capacity: 1000, channelCount: 1)
     /// Live heart rate: channel 0 = bpm, channel 1 = sensor contact (1 detected, 0 not, −1 unknown).
     public let heartRateLive = LiveRingBuffer(capacity: 60, channelCount: 2)
@@ -53,6 +53,7 @@ public final class StrapCapture: Sendable {
         var ecgFramesReceived = 0
         var heartRatePacketsReceived = 0
         var lastECGRange: ClosedRange<Int32>?
+        var liveClock = LiveECGClock()
     }
 
     private let state = Mutex(State())
@@ -69,16 +70,17 @@ public final class StrapCapture: Sendable {
     public func appendECG(sensorTimeNs: UInt64, samplesMicroV: [Int32], receivedAt: Double) {
         let n = samplesMicroV.count
         guard n > 0 else { return }
-        let dt = 1.0 / Double(PolarPMD.h10ECGSampleRateHz)
-        for (i, v) in samplesMicroV.enumerated() {
-            ecgLive.append(t: receivedAt - Double(n - 1 - i) * dt, Double(v))
-        }
         let keep = keep(receivedAt)
         let range = samplesMicroV.min()!...samplesMicroV.max()!
-        state.withLock { s in
+        let (lastT, dt) = state.withLock { s in
             s.ecgFramesReceived += 1
             s.lastECGRange = range
             if keep { s.ecg.append(StrapECGFrame(sensorTimeNs: sensorTimeNs, receivedAt: receivedAt, samplesMicroV: samplesMicroV)) }
+            return s.liveClock.place(sensorTimeNs: sensorTimeNs, sampleCount: n, receivedAt: receivedAt,
+                                     nominalRateHz: Double(PolarPMD.h10ECGSampleRateHz))
+        }
+        for (i, v) in samplesMicroV.enumerated() {
+            ecgLive.append(t: lastT - Double(n - 1 - i) * dt, Double(v))
         }
     }
 
@@ -158,7 +160,61 @@ public final class StrapCapture: Sendable {
             $0.ecgFramesReceived = 0
             $0.heartRatePacketsReceived = 0
             $0.lastECGRange = nil
+            $0.liveClock = LiveECGClock()
             $0.history.removeAll()
         }
+    }
+}
+
+/// Places live ECG frames on the uptime clock for display.
+///
+/// Bluetooth delivery latency varies by tens of milliseconds from frame to frame, so placing
+/// each frame by its receive time makes the trace jump or fold back at every frame boundary.
+/// Instead the strap's own timestamps give the sample times, shifted onto uptime by the
+/// smallest observed latency (receive time minus strap time). That minimum slowly relaxes
+/// upwards so clock drift cannot leave it stale, and it starts over after a reconnect or gap.
+/// Consecutive frames continue the trace exactly; a change in that offset is applied a few
+/// milliseconds per frame (less than half a sample) so the trace never steps back.
+/// The saved recording uses the full `StrapClockMapping` instead; this is display only.
+struct LiveECGClock {
+    /// Offset relaxes towards later times by this much per second (covers ±100 ppm drift).
+    static let relaxPerS = 1e-4
+    static let restartAfterS = 3.0
+    static let maxStepPerFrameS = 0.003
+    /// Further than this from the target, the trace jumps to it instead of slewing.
+    static let snapBeyondS = 0.25
+
+    private var lastSensorNs: UInt64?
+    private var lastReceivedAt = 0.0
+    private var offsetS = 0.0
+    private var lastPlacedS = 0.0
+
+    /// Uptime of the frame's last sample, and the spacing of its samples.
+    mutating func place(sensorTimeNs: UInt64, sampleCount n: Int, receivedAt: Double,
+                        nominalRateHz: Double) -> (lastSampleUptime: Double, spacingS: Double) {
+        let sensorS = Double(sensorTimeNs) / 1e9
+        let candidate = receivedAt - sensorS
+        let nominal = 1 / nominalRateHz
+        var spacing = nominal
+        var placed: Double
+        if let last = lastSensorNs, sensorTimeNs > last, receivedAt - lastReceivedAt < Self.restartAfterS {
+            offsetS = min(offsetS + Self.relaxPerS * (receivedAt - lastReceivedAt), candidate)
+            let implied = Double(sensorTimeNs - last) / 1e9 / Double(n)
+            let contiguous = abs(implied / nominal - 1) <= ECGTiming.spacingTolerance
+            if contiguous { spacing = implied }
+            let target = sensorS + offsetS
+            let continued = lastPlacedS + Double(sensorTimeNs - last) / 1e9
+            let error = target - continued
+            placed = contiguous && abs(error) <= Self.snapBeyondS
+                ? continued + min(max(error, -Self.maxStepPerFrameS), Self.maxStepPerFrameS)
+                : target
+        } else {
+            offsetS = candidate
+            placed = sensorS + offsetS
+        }
+        lastSensorNs = sensorTimeNs
+        lastReceivedAt = receivedAt
+        lastPlacedS = placed
+        return (placed, spacing)
     }
 }
