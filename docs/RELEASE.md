@@ -22,6 +22,13 @@ Release checks:
 
 ## Log
 
+### 2026-12-04: 0.2.0 (2) and (3), Polar H10 reference strap
+- New: Polar H10 over Bluetooth LE (heart rate, R-R intervals, raw 130 Hz ECG) recorded with each session; new `NSBluetoothAlwaysUsageDescription`. Data stays on the device, so the privacy declarations are unchanged (no collection, no tracking).
+- Build 2 from commit `75cb1a2`, delivery `3b9457c0-fe48-41a8-b644-a942c99c8f45`.
+- Build 3 from commit `f18abdf` (adds overflow-safe strap timestamp arithmetic), delivery `aadac8d3-743b-4e8e-a0ef-ddbce25fe1c4`. Use build 3.
+- Manual-signing export (`build/ExportOptions.plist`: app-store-connect, manual, profile "CanineCardio App Store", valid to 2027-05-11), upload with `altool` and the team API key. Warning 90984 (visionOS) as before.
+- Both builds processed to `VALID` (2026-12-04 00:24); internal group "Inetor" (access to all builds) gets them automatically. Not yet verified on a real H10: ECG sample byte order and timestamp units (see the first-run checklist in the conversation notes).
+
 ### 2026-11-21: 0.1.0 (1), first TestFlight build
 - App Store Connect app "CanineCardio Research", Apple ID 6837692732, bundle `fi.inetor.caninecardio`, SKU `caninecardio`, primary language en-US.
 - Built from commit `357464a`. Upload delivery `b9938587-5eae-4328-85d6-466c82b3a759`; processing state `VALID`. Internal TestFlight state `IN_BETA_TESTING`.
