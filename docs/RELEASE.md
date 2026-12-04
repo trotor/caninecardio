@@ -22,6 +22,11 @@ Release checks:
 
 ## Log
 
+### 2026-12-04: 0.2.0 (5), live ECG fix
+- Fix: on a real H10 the live ECG trace jumped or folded back about every 0.5 s, because each frame was placed by its Bluetooth receive time. It now follows the strap's own clock (`LiveECGClock`). Saved recordings were not affected.
+- Built from commit `4e3ad9d`, delivery `86058058-fbbb-4e4c-9de0-3c97a814fd50`. Release checks passed.
+- Processed to `VALID` (2026-12-04 13:03); the internal group "Inetor" gets it automatically.
+
 ### 2026-12-04: 0.2.0 (4), Monitor tab
 - New: Monitor tab for live H10 heart rate, R-R and ECG without saving. It shows HRV analysis (time domain, Poincaré, LF/HF, breathing estimate, VVTI) and sourced interpretations (`docs/INTERPRETATION.md`). No new permissions or data flows.
 - Built from commit `8db5064`, delivery `0f39b415-24ed-4e97-9c3d-ce251dcbd4f5`, same export and upload as build 3. Release checks passed: encryption flag false, privacy manifest present, no DEBUG launch arguments in the binary.
