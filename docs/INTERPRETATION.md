@@ -61,8 +61,16 @@ Findings are sorted by level: **quality**, then **attention**, then **typical**,
 | `quality.contact` | The strap reports no electrode contact |
 | `quality.stale` | Nothing received for > 5 s |
 | `quality.collecting` | Not enough intervals for analysis yet |
+| `quality.noBeats` | The strap reports 0/min, or more than 40 % of consecutive intervals jump by more than ×2.2. All other findings and the metrics are then hidden. |
 | `quality.artefacts` | < 80 % of the intervals in the window were accepted |
 | `quality.filling` | Window less than 80 % full |
+
+**Why `quality.noBeats` exists:** on 2026-12-04, a Polar H10 with poor electrode contact sent ECG with no QRS complexes. It kept reporting a steady 60–69/min and "skin contact", while its R-R intervals were random (255–5012 ms).
+- **Why not the share of accepted intervals:** it cannot separate this from a genuinely irregular rhythm. Atrial fibrillation must be reported, not hidden.
+- **What separates them:** the jump ratio between consecutive intervals.
+  - Two poor-contact recordings scored 0.53 and 0.55.
+  - Regular rhythms, marked sinus arrhythmia (±45 % over 4 beats) and random 250–550 ms intervals scored 0.
+  - An extreme ±45 % swing every third beat scored 0.34.
 
 ### Heart rate
 

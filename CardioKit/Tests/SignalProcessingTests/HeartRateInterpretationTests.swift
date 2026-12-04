@@ -124,6 +124,88 @@ final class HeartRateInterpretationTests: XCTestCase {
         XCTAssertEqual(vvti.level, .attention)
     }
 
+    // MARK: Unusable signal
+
+    /// R-R intervals a Polar H10 sent on 2026-12-04 with poor electrode contact (no QRS in its
+    /// ECG). The strap kept reporting 60–69/min while its intervals were random.
+    static let poorContactRRms: [[Double]] = [
+        [861, 272, 828, 2384, 286, 1114, 369, 296, 875, 1207, 2633, 260, 927, 963, 530, 295, 1853, 1163, 483, 812,
+         2513, 375, 366, 335, 2733, 1574, 379, 300, 430, 943, 1145, 364, 469, 1335, 579, 1628, 354, 724, 1404, 390],
+        [531, 2593, 534, 437, 516, 522, 376, 869, 338, 1714, 561, 1896, 427, 608, 1720, 398, 408, 390, 609, 5012,
+         495, 1420, 366, 668, 510, 707, 369, 2010, 470, 273, 404, 265, 2001, 839, 542, 2486, 2841, 646],
+    ]
+
+    /// Packs beats into 1-s notifications as the strap does: each holds the intervals of the beats
+    /// that ended during that second, possibly none.
+    private func packets(rrMs: [Double], reportedBPM: Int, repeats: Int = 3) -> (packets: [StrapHeartRatePacket], end: Double) {
+        var beatEnds = [(t: Double, rr: Double)]()
+        var t = 1000.0
+        for _ in 0..<repeats { for rr in rrMs { t += rr / 1000; beatEnds.append((t, rr / 1000)) } }
+        var out = [StrapHeartRatePacket]()
+        var k = 1001.0, i = 0
+        while k <= t + 1 {
+            var rr = [Double]()
+            while i < beatEnds.count, beatEnds[i].t <= k { rr.append(beatEnds[i].rr); i += 1 }
+            out.append(StrapHeartRatePacket(receivedAt: k + 0.05, bpm: reportedBPM, sensorContact: .detected, rrIntervalsS: rr))
+            k += 1
+        }
+        return (out, k)
+    }
+
+    private func liveFromPackets(_ p: (packets: [StrapHeartRatePacket], end: Double), subject: MonitorSubject) -> LiveHRV? {
+        HRVAnalysis.analyze(packets: p.packets, windowS: 120, now: p.end, profile: subject.profile)
+    }
+
+    func testRandomIntervalsFromPoorContactAreReportedAsUnusableAndNotInterpreted() throws {
+        for rr in Self.poorContactRRms {
+            for subject in [MonitorSubject.human, .dogMedium] {
+                let l = try XCTUnwrap(liveFromPackets(packets(rrMs: rr, reportedBPM: 68), subject: subject))
+                let f = findings(l, latestBPM: 68, subject: subject)
+                XCTAssertEqual(f.first?.id, "quality.noBeats", "\(subject): \(f.map(\.id))")
+                XCTAssertTrue(f.allSatisfy { $0.level == .quality || $0.id == "quality.filling" },
+                              "no rate or rhythm interpretation from unusable data: \(f.map(\.id))")
+                XCTAssertTrue(f.first!.detail.contains("electrode"), f.first!.detail)
+            }
+        }
+    }
+
+    func testStrapReportingZeroBeatsPerMinuteIsUnusable() throws {
+        let l = try XCTUnwrap(liveFromPackets(packets(rrMs: Array(repeating: 1000, count: 40), reportedBPM: 0), subject: .human))
+        XCTAssertEqual(findings(l, latestBPM: 0, subject: .human).first?.id, "quality.noBeats")
+    }
+
+    func testStrongButGenuineDogSinusArrhythmiaIsNotCalledUnusable() throws {
+        // Intervals swinging ±30 % with breathing, as resting dogs often show.
+        let rr = (0..<60).map { 750 * (1 + 0.3 * sin(2 * .pi * Double($0) / 5)) }
+        let l = try XCTUnwrap(liveFromPackets(packets(rrMs: rr, reportedBPM: 80), subject: .dogMedium))
+        XCTAssertFalse(ids(findings(l, latestBPM: 80, subject: .dogMedium)).contains("quality.noBeats"))
+    }
+
+    func testSlowRegularHeartWithEmptyNotificationsIsNotCalledUnusable() throws {
+        // At 45/min a quarter of the 1-s notifications legitimately carry no beat.
+        let l = try XCTUnwrap(liveFromPackets(packets(rrMs: Array(repeating: 1333, count: 40), reportedBPM: 45), subject: .human))
+        XCTAssertFalse(ids(findings(l, latestBPM: 45, subject: .human)).contains("quality.noBeats"))
+    }
+
+    func testIrregularButGenuineRhythmsAreReportedNotHidden() throws {
+        var lcg: UInt64 = 3
+        let cases: [(String, [Double], Int)] = [
+            // Random intervals of 250–550 ms, like atrial fibrillation: worth seeing, not noise.
+            ("af", (0..<150).map { _ in
+                lcg = lcg &* 6364136223846793005 &+ 1442695040888963407
+                return 250 + 300 * Double(lcg >> 11) / Double(1 << 53)
+            }, 170),
+            // Extreme sinus arrhythmia: ±45 % with only three beats per breath.
+            ("rsa3", (0..<60).map { 1000 * (1 + 0.45 * sin(2 * .pi * Double($0) / 3)) }, 60),
+        ]
+        for (name, rr, bpm) in cases {
+            for subject in [MonitorSubject.human, .dogMedium] {
+                let l = try XCTUnwrap(liveFromPackets(packets(rrMs: rr, reportedBPM: bpm), subject: subject))
+                XCTAssertFalse(ids(findings(l, latestBPM: bpm, subject: subject)).contains("quality.noBeats"), "\(name) \(subject)")
+            }
+        }
+    }
+
     func testEveryNonQualityFindingNamesASource() {
         let all = findings(live(bpm: 80, rsaFraction: 0.15)) + findings(live(bpm: 150, jitterMs: 2))
             + findings(live(bpm: 70, subject: .human), subject: .human)

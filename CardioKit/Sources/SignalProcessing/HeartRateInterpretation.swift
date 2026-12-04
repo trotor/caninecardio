@@ -92,6 +92,26 @@ public enum HeartRateInterpretation {
     public static let staleAfterS = 5.0
     public static let minAcceptedFraction = 0.8
     public static let trendThresholdBPMPerMin = 5.0
+    /// Above this share of implausible interval jumps the data is treated as no heartbeat signal.
+    /// Poor-contact recordings from a real H10 scored 0.53–0.55; regular rhythms, marked sinus
+    /// arrhythmia and random atrial-fibrillation-like intervals score 0, and an extreme ±45 %
+    /// swing every third beat 0.34.
+    public static let unusableJumpFraction = 0.4
+
+    /// Why the window cannot be interpreted at all, or nil. Poor electrode contact makes the
+    /// strap report random intervals (and often a steady or zero heart rate) while still
+    /// claiming skin contact; interpreting those would be misleading. A genuinely irregular
+    /// rhythm is deliberately *not* caught here: it is reported, not hidden.
+    public static func unusableReason(_ live: LiveHRV) -> String? {
+        if let bpm = live.medianReportedBPM, bpm == 0 {
+            return "The strap reports a heart rate of 0: it finds no heartbeat in its ECG."
+        }
+        if let jumps = live.implausibleJumpFraction, jumps > unusableJumpFraction {
+            return String(format: "%.0f %% of consecutive intervals jump by more than a factor of %.1f, which no heart rhythm does this often: the strap is mistaking noise for beats.",
+                          100 * jumps, LiveHRV.implausibleJumpRatio)
+        }
+        return nil
+    }
 
     public static func findings(live: LiveHRV?, latestBPM: Int?, contact: SensorContact?, dataAgeS: Double?,
                                 windowS: Double, subject: MonitorSubject, humanAgeYears: Int) -> [Finding] {
@@ -114,6 +134,12 @@ public enum HeartRateInterpretation {
                                    detail: "Waiting for enough beat-to-beat intervals.", source: nil))
             }
             return out
+        }
+        if let reason = unusableReason(live) {
+            out.append(Finding(id: "quality.noBeats", level: .quality, title: "No reliable heartbeat signal",
+                               detail: reason + " This is almost always electrode contact: wet the electrode areas of the strap, tighten it directly on the skin (on a dog, part or clip the fur), and wash the strap if it is old. The strap's own skin-contact flag can stay on even then. Nothing is interpreted until the signal returns.",
+                               source: nil))
+            return out.sorted { $0.level < $1.level }
         }
         let m = live.metrics
         if m.acceptedFraction < minAcceptedFraction {

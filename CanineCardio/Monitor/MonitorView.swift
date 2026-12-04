@@ -93,7 +93,12 @@ private struct MonitorContent: View {
             header(latest: latest, live: live, now: now)
                 .onAppear { debugScroll() }
             LiveECGStrip(session: session)
-            if let live {
+            if let live, HeartRateInterpretation.unusableReason(live) != nil {
+                section("Interpretation") { FindingsList(findings: findings) }.id("findings")
+                section("Heart rate, beat by beat") { Tachogram(beats: live.beats, now: now, windowS: windowS) }
+                Text("Rhythm metrics, Poincaré plot and spectrum are hidden until the strap detects beats reliably.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if let live {
                 section("Heart rate, beat by beat") { Tachogram(beats: live.beats, now: now, windowS: windowS) }
                 section("Rhythm metrics (\(Int(windowS / 60)) min window)") { MetricsGrid(m: live.metrics) }.id("metrics")
                 section("Interpretation") { FindingsList(findings: findings) }.id("findings")
@@ -128,7 +133,9 @@ private struct MonitorContent: View {
                 case .notDetected?: Label("No skin contact", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                 default: EmptyView()
                 }
-                if let m = live?.metrics {
+                if let live, HeartRateInterpretation.unusableReason(live) != nil {
+                    Label("No reliable beats", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
+                } else if let m = live?.metrics {
                     Text(String(format: "window mean %.0f/min", m.meanHeartRateBPM)).font(.caption).foregroundStyle(.secondary)
                 }
             }

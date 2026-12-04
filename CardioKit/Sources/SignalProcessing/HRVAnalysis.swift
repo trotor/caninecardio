@@ -309,6 +309,28 @@ public struct LiveHRV: Sendable, Equatable {
     public var metrics: HRVMetrics
     /// The intervals of the window, oldest first.
     public var beats: [LiveBeat]
+    /// Median of the heart rate the strap itself reported in the window.
+    public var medianReportedBPM: Double?
+
+    public init(metrics: HRVMetrics, beats: [LiveBeat], medianReportedBPM: Double? = nil) {
+        self.metrics = metrics
+        self.beats = beats
+        self.medianReportedBPM = medianReportedBPM
+    }
+
+    /// Consecutive intervals differing by more than this factor are physiologically implausible
+    /// as a steady pattern: even marked sinus arrhythmia and atrial fibrillation change the
+    /// interval more gradually, and a single missed beat gives about 2.
+    public static let implausibleJumpRatio = 2.2
+
+    /// Share of consecutive interval pairs (same segment) that jump by more than
+    /// `implausibleJumpRatio`, or nil with fewer than 20 pairs.
+    public var implausibleJumpFraction: Double? {
+        let pairs = zip(beats, beats.dropFirst()).filter { $0.segment == $1.segment }
+        guard pairs.count >= 20 else { return nil }
+        let jumps = pairs.filter { max($0.rrMs / $1.rrMs, $1.rrMs / $0.rrMs) > Self.implausibleJumpRatio }.count
+        return Double(jumps) / Double(pairs.count)
+    }
 }
 
 extension HRVAnalysis {
@@ -323,6 +345,7 @@ extension HRVAnalysis {
         let beats = zip(inWindow, m.classes).map {
             LiveBeat(timeS: $0.beatUptimeS, rrMs: $0.rrS * 1000, segment: $0.segment, rrClass: $1)
         }
-        return LiveHRV(metrics: m, beats: beats)
+        let reported = packets.filter { $0.receivedAt >= now - windowS && $0.receivedAt <= now + 1 }.map { Double($0.bpm) }
+        return LiveHRV(metrics: m, beats: beats, medianReportedBPM: reported.isEmpty ? nil : Statistics.median(reported))
     }
 }
