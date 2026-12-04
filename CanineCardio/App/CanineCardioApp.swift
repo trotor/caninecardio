@@ -62,11 +62,20 @@ final class AppModel {
             deviceInfo: DeviceInfo.current(systemName: UIDevice.current.systemName,
                                            systemVersion: UIDevice.current.systemVersion),
             appVersion: "\(version) (\(build))",
-            strap: PolarH10Source())
+            strap: Self.makeStrap())
     }
 }
 
-enum AppTab: Hashable { case record, sessions, about }
+extension AppModel {
+    static func makeStrap() -> ReferenceStrapSource {
+        #if DEBUG
+        if DebugLaunchOptions.demoStrap { return DemoStrapSource() }
+        #endif
+        return PolarH10Source()
+    }
+}
+
+enum AppTab: Hashable { case record, monitor, sessions, about }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -76,6 +85,9 @@ struct RootView: View {
         TabView(selection: $tab) {
             Tab("Record", systemImage: "waveform.path.ecg", value: AppTab.record) {
                 NavigationStack { RecordView() }
+            }
+            Tab("Monitor", systemImage: "heart.text.square", value: AppTab.monitor) {
+                NavigationStack { MonitorView() }
             }
             Tab("Sessions", systemImage: "list.bullet.rectangle", value: AppTab.sessions) {
                 SessionListView(initialPath: DebugLaunchOptions.openSessionID.map { [$0] } ?? [])
@@ -88,11 +100,12 @@ struct RootView: View {
 }
 
 /// DEBUG-only launch arguments used to screenshot screens in the Simulator:
-/// `-CCTab sessions|about`, `-CCOpenSession <session id>`. Always nil in release builds.
+/// `-CCTab monitor|sessions|about`, `-CCOpenSession <session id>`. Always nil in release builds.
 enum DebugLaunchOptions {
     static var initialTab: AppTab? {
         #if DEBUG
         switch value(after: "-CCTab") {
+        case "monitor": return .monitor
         case "sessions": return .sessions
         case "about": return .about
         default: return nil
@@ -107,6 +120,15 @@ enum DebugLaunchOptions {
         return value(after: "-CCOpenSession")
         #else
         return nil
+        #endif
+    }
+
+    /// `-CCDemoStrap`: a synthetic strap instead of the Polar H10 (Simulator screenshots).
+    static var demoStrap: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-CCDemoStrap")
+        #else
+        return false
         #endif
     }
 

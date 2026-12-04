@@ -91,26 +91,8 @@ struct RecordView: View {
     // MARK: - Reference strap
 
     private var strapControls: some View {
-        let locked = session.phase == .countdown || session.phase == .recording || session.phase == .saving
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Polar H10 reference").font(.callout)
-                Text(session.strapEnabled
-                     ? "Recorded with every session while connected."
-                     : "Wear the strap with moistened electrodes, then connect. No pairing in Settings is needed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if session.strapEnabled {
-                Button("Disconnect") { session.disconnectStrap() }
-                    .buttonStyle(.bordered)
-            } else {
-                Button("Connect") { session.connectStrap() }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .disabled(locked)
+        StrapConnectionRow(session: session,
+                           locked: session.phase == .countdown || session.phase == .recording || session.phase == .saving)
     }
 
     // MARK: - Controls
@@ -341,7 +323,7 @@ private struct LivePanel: View {
                     Text(strapSummary(s)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 GridRow {
-                    Text(strapStateText(strap)).foregroundStyle(strapStateColor(strap.state)).gridCellColumns(3)
+                    Text(strap.displayText).foregroundStyle(strap.displayColor).gridCellColumns(3)
                 }
                 if let cp = strap.controlPointMessage {
                     GridRow { Text("ECG: \(cp)").foregroundStyle(.secondary).gridCellColumns(3) }
@@ -365,26 +347,6 @@ private struct LivePanel: View {
         parts.append("\(s.strapECGFramesReceived) fr")
         if let r = s.strapECGRangeMicroV { parts.append("\(r.lowerBound)…\(r.upperBound) µV") }
         return parts.joined(separator: " · ")
-    }
-
-    private func strapStateText(_ status: StrapStatus) -> String {
-        let name = status.deviceName ?? "strap"
-        return switch status.state {
-        case .disconnected: "Strap disconnected"
-        case .unavailable(let why): why
-        case .searching: "Searching for a Polar H10… (wear it so that it wakes up)"
-        case .connecting(let step): "\(name): \(step)"
-        case .connected: "\(name): connected, waiting for ECG"
-        case .streaming: "\(name): streaming ECG and heart rate"
-        }
-    }
-
-    private func strapStateColor(_ state: StrapStatus.State) -> Color {
-        switch state {
-        case .streaming: .green
-        case .unavailable: .red
-        default: .orange
-        }
     }
 
     private func timerText(_ s: MeasurementSession.LiveStatus) -> String {

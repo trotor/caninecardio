@@ -11,6 +11,13 @@ public struct HeartRateMeasurement: Sendable, Equatable {
     public var energyExpendedKJ: Int?
     public var rrIntervalsS: [Double]
 
+    public init(bpm: Int, sensorContact: SensorContact, energyExpendedKJ: Int? = nil, rrIntervalsS: [Double]) {
+        self.bpm = bpm
+        self.sensorContact = sensorContact
+        self.energyExpendedKJ = energyExpendedKJ
+        self.rrIntervalsS = rrIntervalsS
+    }
+
     public static func parse(_ b: [UInt8]) -> HeartRateMeasurement? {
         guard let flags = b.first else { return nil }
         var i = 1

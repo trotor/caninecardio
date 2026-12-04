@@ -42,10 +42,13 @@ public final class StrapCapture: Sendable {
     /// Data received this long before the window opens can still contain in-window samples.
     public static let marginBeforeS = 1.0
     public static let marginAfterS = 3.0
+    /// Heart-rate notifications kept for live monitoring, independent of recording.
+    public static let historyS = 900.0
 
     private struct State {
         var ecg: [StrapECGFrame] = []
         var heartRate: [StrapHeartRatePacket] = []
+        var history: [StrapHeartRatePacket] = []
         var events: [(t: Double, message: String)] = []
         var ecgFramesReceived = 0
         var heartRatePacketsReceived = 0
@@ -87,11 +90,14 @@ public final class StrapCapture: Sendable {
         }
         heartRateLive.append(t: receivedAt, Double(m.bpm), contact)
         let keep = keep(receivedAt)
+        let packet = StrapHeartRatePacket(receivedAt: receivedAt, bpm: m.bpm, sensorContact: m.sensorContact,
+                                          rrIntervalsS: m.rrIntervalsS)
         state.withLock { s in
             s.heartRatePacketsReceived += 1
-            if keep {
-                s.heartRate.append(StrapHeartRatePacket(receivedAt: receivedAt, bpm: m.bpm, sensorContact: m.sensorContact,
-                                                        rrIntervalsS: m.rrIntervalsS))
+            if keep { s.heartRate.append(packet) }
+            s.history.append(packet)
+            if let first = s.history.first, first.receivedAt < receivedAt - Self.historyS {
+                s.history.removeAll { $0.receivedAt < receivedAt - Self.historyS }
             }
         }
     }
@@ -99,6 +105,14 @@ public final class StrapCapture: Sendable {
     /// Connection events (lost, reconnected, control point errors) to keep with a recording.
     public func reportEvent(_ message: String, at t: Double = ProcessInfo.processInfo.systemUptime) {
         state.withLock { $0.events.append((t, message)) }
+    }
+
+    /// Heart-rate notifications of the last `historyS` seconds received since `since`, oldest first.
+    public func heartRateHistory(since: Double = -.infinity) -> [StrapHeartRatePacket] {
+        state.withLock { s in
+            guard let i = s.history.firstIndex(where: { $0.receivedAt >= since }) else { return [] }
+            return Array(s.history[i...])
+        }
     }
 
     public struct Counts: Sendable, Equatable {
@@ -144,6 +158,7 @@ public final class StrapCapture: Sendable {
             $0.ecgFramesReceived = 0
             $0.heartRatePacketsReceived = 0
             $0.lastECGRange = nil
+            $0.history.removeAll()
         }
     }
 }

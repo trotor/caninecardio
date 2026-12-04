@@ -13,8 +13,10 @@
 		1FA7A2C0FB82E07E9FBD3E48 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5C91294184B6DD1E02486C /* SessionListView.swift */; };
 		225DAFD00048E290F9A2BCF8 /* Acquisition in Frameworks */ = {isa = PBXBuildFile; productRef = 5DF531ED4A4319839C25D936 /* Acquisition */; };
 		486FC432F6462F8F6D3F5E74 /* CanineCardioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990B289FEE1EEA13F1033D36 /* CanineCardioApp.swift */; };
+		4DC6913E41AAF147C2F98C67 /* MonitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D68BE7CA52725E0F2D3F402 /* MonitorView.swift */; };
 		536751DDF8A15AE39F084547 /* DebugSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8392B1092D5D8155AA562B09 /* DebugSelfTest.swift */; };
 		6E07E5B739C49D063AC42C5A /* BeatAnalysisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 228AEC05E29BDC9033557283 /* BeatAnalysisView.swift */; };
+		76F1C48F8DC458C49D3EA65A /* StrapConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A561EB8178399467ED4B5F6A /* StrapConnectionView.swift */; };
 		7F80A966FF1FD114DC1E3016 /* SyntheticData in Frameworks */ = {isa = PBXBuildFile; productRef = 24D05EEC81ACB1CF95C29900 /* SyntheticData */; };
 		812CC28C5CE6BDC8FB8D1857 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273BA22FDC584CBD9C4F641C /* AboutView.swift */; };
 		8883E1AF61D6E62405A8CC8D /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = E6841D25E4EC72A7A7932B01 /* Storage */; };
@@ -23,13 +25,16 @@
 		C711EA53CC34937373DE10A5 /* RecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A5DFD7A18C3F3FB15168DD1 /* RecordView.swift */; };
 		C79F16E5BF232712CAEFE4E6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C2CD64B9021F361AC5384441 /* Assets.xcassets */; };
 		CC0F3E95DD6B7F5D6E706FB7 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2D465FD80F4968674751614F /* PrivacyInfo.xcprivacy */; };
+		DB9C195A57DC4FE5CD669F97 /* DemoStrapSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29C3503349946E05D5A0A1C0 /* DemoStrapSource.swift */; };
 		EB21F4C68D7BE026D4AD38BC /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 351864D1649F438A51A728AC /* Formatting.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0D68BE7CA52725E0F2D3F402 /* MonitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorView.swift; sourceTree = "<group>"; };
 		1A5DFD7A18C3F3FB15168DD1 /* RecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordView.swift; sourceTree = "<group>"; };
 		228AEC05E29BDC9033557283 /* BeatAnalysisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeatAnalysisView.swift; sourceTree = "<group>"; };
 		273BA22FDC584CBD9C4F641C /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		29C3503349946E05D5A0A1C0 /* DemoStrapSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoStrapSource.swift; sourceTree = "<group>"; };
 		2D465FD80F4968674751614F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		351864D1649F438A51A728AC /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		3EE9C407C654F7D801A27051 /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
@@ -39,6 +44,7 @@
 		7B5C91294184B6DD1E02486C /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		8392B1092D5D8155AA562B09 /* DebugSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSelfTest.swift; sourceTree = "<group>"; };
 		990B289FEE1EEA13F1033D36 /* CanineCardioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanineCardioApp.swift; sourceTree = "<group>"; };
+		A561EB8178399467ED4B5F6A /* StrapConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrapConnectionView.swift; sourceTree = "<group>"; };
 		C2CD64B9021F361AC5384441 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C3E11EBA3B07BAAB4BA0AB0F /* CanineCardio.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CanineCardio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CD7849E9A9F5F4B8EF48C500 /* CardioKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CardioKit; path = CardioKit; sourceTree = SOURCE_ROOT; };
@@ -66,6 +72,7 @@
 			children = (
 				273BA22FDC584CBD9C4F641C /* AboutView.swift */,
 				351864D1649F438A51A728AC /* Formatting.swift */,
+				A561EB8178399467ED4B5F6A /* StrapConnectionView.swift */,
 			);
 			path = Common;
 			sourceTree = "<group>";
@@ -75,6 +82,7 @@
 			children = (
 				77977562D68CEC38770CBDC0 /* App */,
 				12971885074BD0CD52DAE2DB /* Common */,
+				AB6D1374F12C06861C011EA3 /* Monitor */,
 				556D17396B1E04CB35D6B743 /* Recording */,
 				BB3ED4A52707A407777ED2F2 /* Resources */,
 				B4029DF2CB5DE7D2876FC4D1 /* Sessions */,
@@ -114,6 +122,7 @@
 			children = (
 				990B289FEE1EEA13F1033D36 /* CanineCardioApp.swift */,
 				8392B1092D5D8155AA562B09 /* DebugSelfTest.swift */,
+				29C3503349946E05D5A0A1C0 /* DemoStrapSource.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -124,6 +133,14 @@
 				CD7849E9A9F5F4B8EF48C500 /* CardioKit */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		AB6D1374F12C06861C011EA3 /* Monitor */ = {
+			isa = PBXGroup;
+			children = (
+				0D68BE7CA52725E0F2D3F402 /* MonitorView.swift */,
+			);
+			path = Monitor;
 			sourceTree = "<group>";
 		};
 		B4029DF2CB5DE7D2876FC4D1 /* Sessions */ = {
@@ -241,10 +258,13 @@
 				6E07E5B739C49D063AC42C5A /* BeatAnalysisView.swift in Sources */,
 				486FC432F6462F8F6D3F5E74 /* CanineCardioApp.swift in Sources */,
 				536751DDF8A15AE39F084547 /* DebugSelfTest.swift in Sources */,
+				DB9C195A57DC4FE5CD669F97 /* DemoStrapSource.swift in Sources */,
 				EB21F4C68D7BE026D4AD38BC /* Formatting.swift in Sources */,
+				4DC6913E41AAF147C2F98C67 /* MonitorView.swift in Sources */,
 				C711EA53CC34937373DE10A5 /* RecordView.swift in Sources */,
 				94534210F589C7D94C92566B /* SessionDetailView.swift in Sources */,
 				1FA7A2C0FB82E07E9FBD3E48 /* SessionListView.swift in Sources */,
+				76F1C48F8DC458C49D3EA65A /* StrapConnectionView.swift in Sources */,
 				0623BAC00039CA6BADAC9374 /* WaveformView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
