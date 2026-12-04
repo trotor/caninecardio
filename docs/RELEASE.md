@@ -22,6 +22,11 @@ Release checks:
 
 ## Log
 
+### 2026-12-04: 0.2.0 (4), Monitor tab
+- New: Monitor tab for live H10 heart rate, R-R and ECG without saving. It shows HRV analysis (time domain, Poincaré, LF/HF, breathing estimate, VVTI) and sourced interpretations (`docs/INTERPRETATION.md`). No new permissions or data flows.
+- Built from commit `8db5064`, delivery `0f39b415-24ed-4e97-9c3d-ce251dcbd4f5`, same export and upload as build 3. Release checks passed: encryption flag false, privacy manifest present, no DEBUG launch arguments in the binary.
+- Processed to `VALID` (2026-12-04 11:54); the internal group "Inetor" gets it automatically.
+
 ### 2026-12-04: 0.2.0 (2) and (3), Polar H10 reference strap
 - New: Polar H10 over Bluetooth LE (heart rate, R-R intervals, raw 130 Hz ECG) recorded with each session; new `NSBluetoothAlwaysUsageDescription`. Data stays on the device, so the privacy declarations are unchanged (no collection, no tracking).
 - Build 2 from commit `75cb1a2`, delivery `3b9457c0-fe48-41a8-b644-a942c99c8f45`.
