@@ -97,10 +97,39 @@ final class HeartRateInterpretationTests: XCTestCase {
         XCTAssertTrue(zone.detail.contains("75"), zone.detail)
     }
 
+    func testBreathingFasterThanHalfTheHeartRateIsNotReportedAsFast() {
+        // 40 breaths/min at 60 beats/min is above the beat-sampling limit (30/min) and aliases.
+        let f = findings(live(bpm: 60, rsaFraction: 0.15, breathsPerMin: 40))
+        XCTAssertFalse(ids(f).contains("resp.dogFast"))
+        if let rsa = f.first(where: { $0.id == "rhythm.rsa" }) {
+            XCTAssertTrue(rsa.detail.contains("half the heart rate"), "aliasing caveat: \(rsa.detail)")
+        }
+    }
+
+    func testSpectralBalanceIsShownForAFullTwoMinuteWindow() {
+        let f = findings(live(bpm: 80, seconds: 120, rsaFraction: 0.1), windowS: 120)
+        XCTAssertTrue(ids(f).contains("rhythm.lfhf"))
+    }
+
+    func testLowVVTIDuringAFastRhythmIsNotRaisedToAttention() throws {
+        let f = findings(live(bpm: 170, jitterMs: 2))
+        let vvti = try XCTUnwrap(f.first { $0.id == "rhythm.vvti" })
+        XCTAssertEqual(vvti.level, .info)
+        XCTAssertTrue(vvti.detail.contains("rest"), vvti.detail)
+    }
+
+    func testLowVVTIAtARestingRateIsRaisedToAttention() throws {
+        let f = findings(live(bpm: 90, jitterMs: 2))
+        let vvti = try XCTUnwrap(f.first { $0.id == "rhythm.vvti" })
+        XCTAssertEqual(vvti.level, .attention)
+    }
+
     func testEveryNonQualityFindingNamesASource() {
         let all = findings(live(bpm: 80, rsaFraction: 0.15)) + findings(live(bpm: 150, jitterMs: 2))
             + findings(live(bpm: 70, subject: .human), subject: .human)
-        for f in all where f.level != .quality {
+        // Trend and window-filling notes describe this recording only and cite nothing.
+        let unsourced: Set<String> = ["rate.rising", "rate.falling", "quality.filling"]
+        for f in all where f.level != .quality && !unsourced.contains(f.id) {
             XCTAssertNotNil(f.source, f.id)
         }
     }

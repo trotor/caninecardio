@@ -84,7 +84,7 @@ public enum ReferenceValues {
     public static let humanHRVSource = "Short-term (5 min) norms in adults: SDNN 50 ± 16 ms, RMSSD 42 ± 15 ms (range 19–75), LF/HF 2.8 ± 2.6 (Nunan et al. 2010)."
     public static let spectralSource = "Task Force 1996 bands LF 0.04–0.15, HF 0.15–0.40 Hz (dog HF extended to 1 Hz here to cover faster breathing; no validated canine bands exist). LF/HF does not reliably index sympathovagal balance (Billman 2013, reviewed by Shaffer & Ginsberg 2017)."
     public static let prematureSource = "A premature beat shows in R-R as a short interval followed by a compensatory pause, the pair lasting ≈ 2 normal intervals."
-    public static let vvtiSource = "VVTI = ln(variance of 20 consecutive R-R, ms²) (Häggström 1996; Doxey & Boswood 2004). Healthy French Bulldogs 8.8 ± 1.4; mitral valve disease B1 8.6, B2 7.3, heart failure (C) 5.6; heart-failure cut-off ≈ 6.7. Lower with higher heart rate and in brachycephalic breeds it is higher."
+    public static let vvtiSource = "VVTI = ln(variance of 20 consecutive R-R, ms²) (Häggström 1996). It falls as heart rate rises and is higher in brachycephalic breeds (Doxey & Boswood 2004). Healthy French Bulldogs 8.8 ± 1.4 (Trauffler 2019); mitral valve disease B1 8.6, B2 7.3, heart failure (C) 5.6, cut-off ≈ 6.7 (Pesq. Vet. Bras.)."
     public static let vvtiHeartFailureCutoff = 6.7
 }
 
@@ -203,7 +203,8 @@ public enum HeartRateInterpretation {
         if let breaths = m.respiratoryRatePerMin, (m.hfPowerNU ?? 0) >= 50 {
             out.append(Finding(id: "rhythm.rsa", level: .typical, title: "Heart rate follows breathing",
                                detail: String(format: "The intervals rise and fall about %.0f times a minute, which is the breathing rate. This respiratory sinus arrhythmia reflects vagal (parasympathetic) tone and is a normal finding at rest%@.", breaths,
-                                              subject.isDog ? "; in dogs it is often very marked, and marked sinus arrhythmia with a slow rate goes with fewer signs of heart disease" : ""),
+                                              subject.isDog ? "; in dogs it is often very marked, and marked sinus arrhythmia with a slow rate goes with fewer signs of heart disease" : "")
+                                   + String(format: " Breathing faster than half the heart rate (here %.0f/min), such as panting, cannot be measured this way and can show up as a false, slower rate.", m.meanHeartRateBPM / 2),
                                source: subject.isDog ? ReferenceValues.rsaSource : ReferenceValues.spectralSource))
             if subject.isDog, breaths > ReferenceValues.dogRestingBreathsUpper {
                 out.append(Finding(id: "resp.dogFast", level: .attention, title: "Fast breathing estimate",
@@ -235,14 +236,17 @@ public enum HeartRateInterpretation {
 
         if let vvti = m.vasovagalTonusIndex, subject.isDog {
             let low = vvti < ReferenceValues.vvtiHeartFailureCutoff
-            out.append(Finding(id: "rhythm.vvti", level: low ? .attention : .info, title: "Vasovagal tonus index",
+            // A fast rate lowers VVTI by itself, so a low value is only raised at a resting rate.
+            let resting = m.meanHeartRateBPM <= subject.restingRangeBPM.upperBound
+            out.append(Finding(id: "rhythm.vvti", level: low && resting ? .attention : .info, title: "Vasovagal tonus index",
                                detail: String(format: "VVTI %.1f (last 20 intervals). ", vvti)
-                                   + (low ? "Values this low are reported in dogs with heart failure, but excitement and a high heart rate lower it as well; it is only meaningful for a calm, resting dog."
+                                   + (low && !resting ? "Low, as expected at this heart rate: activity and excitement lower it. It is only meaningful for a calm, resting dog."
+                                      : low ? "Values this low are reported in dogs with heart failure, but excitement and a high heart rate lower it as well; it is only meaningful for a calm, resting dog."
                                           : "Higher values mean more vagal tone. Healthy French Bulldogs averaged 8.8 and dogs with early, silent mitral valve disease 8.6; no reference for healthy dogs of other breeds was found."),
                                source: ReferenceValues.vvtiSource))
         }
 
-        if let lf = m.lfPowerNU, let hf = m.hfPowerNU, m.durationS >= 120 {
+        if let lf = m.lfPowerNU, let hf = m.hfPowerNU, m.durationS >= 0.95 * 120 {
             out.append(Finding(id: "rhythm.lfhf", level: .info, title: "Spectral balance",
                                detail: String(format: "LF %.0f n.u., HF %.0f n.u. HF follows breathing-linked vagal activity; LF mixes both branches of the autonomic nervous system, so LF/HF is not a clean \"stress\" index.", lf, hf),
                                source: ReferenceValues.spectralSource))

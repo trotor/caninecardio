@@ -26,7 +26,9 @@ Code: `HRVAnalysis.swift` (metrics), `HeartRateInterpretation.swift` (findings, 
   - No validated canine bands exist. Billman's canine work uses HF 0.24–1.04 Hz.
   - A 0.40 Hz HF limit would cap detectable breathing at 24/min.
 
-LF/HF is reported only for windows of at least 2 min, because LF needs ≥ 2 min of data.
+LF/HF is reported only when the window holds about 2 min of beats (≥ 114 s), because LF needs ≥ 2 min of data.
+
+**Aliasing:** the beat sequence samples breathing once per beat, so breathing faster than half the heart rate cannot be resolved. The search stops at that limit, but faster breathing (such as panting) folds back and can appear as a false, slower rate. The RSA finding says so.
 
 ### Beat classification
 
@@ -95,8 +97,8 @@ No authoritative size-specific clinic ranges were found. The gap between the cli
 | `hrv.dog` | Always for dogs | Baisan 2020: SDNN 62, RMSSD 57 ms (IQR 33–121), pNN50 28 %. Kimura 2024 reports values about five times higher, so there is no single norm. |
 | `hrv.human` | Always for humans | Nunan 2010: RMSSD 42 ± 15 ms (19–75), SDNN 50 ± 16 ms |
 | `rhythm.premature` (*attention*) | ≥ 1 short–long pair | Premature-beat pattern: compensatory pause, pair ≈ 2 × normal interval |
-| `rhythm.vvti` | Dog, ≥ 20 consecutive normal intervals. Level is *attention* if < 6.7. | See *VVTI reference values* |
-| `rhythm.lfhf` | Window ≥ 120 s | Task Force 1996. LF/HF does not cleanly index sympathovagal balance (Billman 2013, via Shaffer & Ginsberg 2017). |
+| `rhythm.vvti` | Dog, ≥ 20 consecutive normal intervals. Level is *attention* if < 6.7 **and** the mean rate is not above the resting range; a fast rate lowers VVTI by itself. | See *VVTI reference values* |
+| `rhythm.lfhf` | ≥ 114 s of beats in the window | Task Force 1996. LF/HF does not cleanly index sympathovagal balance (Billman 2013, via Shaffer & Ginsberg 2017). |
 
 Notes on these rules:
 
